@@ -150,7 +150,20 @@ Base: `/api`. JSON. Fechas en ISO-8601 (`2026-03-01T10:00:00Z`). Errores: `{ "co
 
 Códigos: `400` validación, `401` anónimo, `403` perfil/CSRF, `404` no existe, `409` traslape / transición inválida / solicitante bloqueado / unidad fuera de servicio.
 
-## 5. Cuentas sintéticas (demo)
+## 5. Notas de integración (de ELKIN para ANDY y MAITE)
+
+Ya están en `main` tras el PR `elkin/domain-core`:
+
+- **Puertos a implementar (ANDY):** `ports/out/UnitRepository`, `LoanRequestRepository`, `UserAccountRepository`. `save` inserta si `id == null`; `LoanRequestRepository.save` debe guardar también las entradas nuevas de `history`.
+- **Casos de uso a llamar desde controladores (ANDY):** `ports/in/UnitCatalogUseCase` y `LoanRequestUseCase`. Ya están registrados como beans transaccionales en `config/UseCaseConfig`; basta con inyectarlos. El controlador construye `Actor(username, role)` desde la sesión (nunca desde el body).
+- **Excepciones → HTTP (ANDY, `@RestControllerAdvice`):** todas extienden `DomainException` con `code()`:
+  `VALIDATION`→400, `NOT_FOUND`→404, `FORBIDDEN`→403, `INVALID_TRANSITION` / `PERIOD_CONFLICT` / `UNIT_UNAVAILABLE` / `REQUESTER_BLOCKED`→409. Cuerpo: `{ code, message }`.
+- **Concurrencia (recomendado, ANDY):** dos aprobaciones simultáneas podrían colarse. En PostgreSQL se puede blindar con una restricción de exclusión:
+  `EXCLUDE USING gist (unit_id WITH =, tstzrange(start_at, end_at, '[)') WITH &&) WHERE (status IN ('APROBADA','ENTREGADA'))` (requiere `CREATE EXTENSION btree_gist`).
+- **Fakes reutilizables:** `src/test/.../application/fakes` (`InMemory*Repository`, `MutableClock`). Para el smoke conviene sustituir el bean `Clock` por uno controlable.
+- **Estados para la UI (MAITE):** los nombres exactos están en `RequestStatus` y `OperationalStatus` (coinciden con `frontend/src/api/types.ts`).
+
+## 6. Cuentas sintéticas (demo)
 
 | Usuario | Perfil |
 |---|---|
