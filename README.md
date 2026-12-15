@@ -2,7 +2,15 @@
 
 Aplicación web para consultar unidades de equipo de un laboratorio universitario (cada laptop, proyector…) y gestionar solicitudes desde la reserva hasta la devolución. Proyecto de equipo – Unit 5.
 
-> **Estado:** esqueleto inicial. El reparto de trabajo, la checklist de requisitos y el contrato de API están en [`docs/PLAN-EQUIPO.md`](docs/PLAN-EQUIPO.md). Alcance completo: [`requisitos-proyecto.md`](requisitos-proyecto.md).
+> **Estado:** funcional. Backend, persistencia, API REST, seguridad y frontend completos. El reparto de trabajo y el contrato de API están en [`docs/PLAN-EQUIPO.md`](docs/PLAN-EQUIPO.md). Alcance completo: [`requisitos-proyecto.md`](requisitos-proyecto.md).
+
+## Alcance
+
+- **Catálogo** de unidades (cada laptop, proyector…): el LABORATORISTA las crea, edita, marca fuera de servicio u operativas y las desactiva (no se borran).
+- **Disponibilidad** de una unidad para un periodo.
+- **Solicitudes**: el SOLICITANTE reserva un periodo y puede cancelar las suyas; el LABORATORISTA aprueba o rechaza y registra entrega y devolución.
+- **Listado, búsqueda y filtros** por estado, unidad, solicitante y fechas, según el perfil; historial de cambios de estado de cada solicitud.
+- Reglas: sin traslapes aprobados en la misma unidad (fin = inicio no traslapa); transiciones de estado válidas; un préstamo entregado y vencido bloquea nuevas solicitudes de ese solicitante; una unidad fuera de servicio no se reserva ni se entrega.
 
 ## Tecnologías
 
@@ -33,6 +41,16 @@ backend/src/main/java/edu/unit5/labloans/
 
 `DomainPurityTest` falla si alguna clase de `domain` importa Spring/JPA/Jakarta o lee el reloj del sistema.
 
+El frontend también es un adaptador de entrada (UI) y solo habla con el backend por HTTP:
+
+```
+frontend/src/
+├── api/          client.ts (sesión + CSRF), auth.ts, endpoints.ts, types.ts (contrato de API)
+├── pages/        LoginPage, CatalogPage, RequestsPage
+├── components/   StatusBadge, ErrorBanner
+└── util/         fechas y mensajes de error
+```
+
 ## Prerrequisitos
 
 - JDK 21 o superior (`java -version`)
@@ -48,6 +66,12 @@ docker compose up -d        # levanta PostgreSQL en localhost:5432
 ```
 
 Variables usadas por el backend (con valores por defecto de desarrollo): `DB_URL`, `DB_USER`, `DB_PASSWORD`, `DEMO_PASSWORD`.
+
+Spring Boot no lee el archivo `.env` por sí solo: `docker compose` sí lo usa, pero para el backend hay que definir las variables en la terminal antes de arrancarlo. Como mínimo `DEMO_PASSWORD` (8 caracteres o más, inventada), o no se crean las cuentas de demostración:
+
+```powershell
+$env:DEMO_PASSWORD = "una-clave-de-demo-inventada"
+```
 
 ## Ejecución
 
@@ -68,7 +92,16 @@ npm install
 npm run dev
 ```
 
-Abrir http://localhost:5173
+Abrir http://localhost:5173 e iniciar sesión con `sol.ana`, `sol.beto` (SOLICITANTE) o `lab.carla` (LABORATORISTA) y la contraseña definida en `DEMO_PASSWORD`.
+
+### Uso de la interfaz
+
+| Pantalla | SOLICITANTE | LABORATORISTA |
+|---|---|---|
+| **Catálogo** | Buscar unidades, consultar disponibilidad de un periodo y reservar (con motivo opcional) | Además: crear y editar unidades, marcarlas fuera de servicio u operativas, desactivarlas |
+| **Solicitudes** | Ver solo las propias, filtrarlas, cancelar las pendientes o aprobadas y ver su historial | Ver todas, filtrar también por solicitante, aprobar, rechazar, registrar entrega y devolución |
+
+Los préstamos entregados cuya fecha de fin ya pasó se marcan como **Vencido**. Los errores del backend (traslape, transición inválida, unidad fuera de servicio, solicitante bloqueado, 401/403) se muestran como avisos en pantalla. El frontend solo oculta botones que el perfil no puede usar: el backend vuelve a validar todo.
 
 ## Pruebas
 
@@ -115,6 +148,18 @@ npm run build
 
 Solo datos inventados o sintéticos. No introducir datos personales reales.
 
+- Las cuentas de demostración tienen nombres inventados y su contraseña la define cada quien en `DEMO_PASSWORD`; no está en el repositorio.
+- Las unidades de ejemplo se crean desde la pantalla de catálogo con códigos inventados (`LAP-01`, `PROY-01`…).
+- Las pruebas usan sus propias contraseñas sintéticas y su propia base PostgreSQL temporal.
+
+## Límites conocidos
+
+- Las fechas se muestran en la hora local del navegador y se envían al backend en UTC.
+- No se puede pedir un periodo que empiece en el pasado, y la entrega solo se registra cuando el periodo ya empezó (en una demo, reservar empezando en unos minutos).
+- El estado "vencido" se calcula al consultar; no hay tareas programadas ni notificaciones.
+- No hay pruebas automáticas de la interfaz (son opcionales en los requisitos); el frontend se valida con `npm run build` (TypeScript estricto), `npm run lint` y una prueba manual del ciclo completo.
+- Sin despliegue en la nube: está pensado para ejecución local.
+
 ## Fuera de alcance
 
 OAuth2, SSO, MFA, restablecimiento de contraseña por correo, correo electrónico, registro público, pagos, notificaciones, lectores de código de barras, despliegue en nube y APIs externas.
@@ -129,4 +174,4 @@ OAuth2, SSO, MFA, restablecimiento de contraseña por correo, correo electrónic
 
 ## Uso responsable de IA
 
-Ver [`docs/USO-IA.md`](docs/USO-IA.md) (pendiente).
+Ver [`docs/USO-IA.md`](docs/USO-IA.md).
