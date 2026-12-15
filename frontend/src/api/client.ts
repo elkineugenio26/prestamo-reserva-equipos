@@ -41,13 +41,19 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     const csrf = await fetchCsrf()
     headers[csrf.headerName] = csrf.token
   }
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  let payload: BodyInit | undefined
+  if (body instanceof URLSearchParams) {
+    payload = body // application/x-www-form-urlencoded (lo usa el login)
+  } else if (body !== undefined) {
+    headers['Content-Type'] = 'application/json'
+    payload = JSON.stringify(body)
+  }
 
   const res = await fetch(path, {
     method,
     headers,
     credentials: 'same-origin',
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: payload,
   })
   if (!res.ok) throw await toError(res)
   if (res.status === 204) return undefined as T

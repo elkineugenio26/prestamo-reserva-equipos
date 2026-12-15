@@ -94,11 +94,22 @@ npm run build
 
 ## Seguridad
 
-- Sesión server-side (cookie `HttpOnly`, `SameSite=Lax`). React no guarda contraseñas ni tokens en `localStorage`.
-- CSRF activo: el frontend pide un token (`GET /api/auth/csrf`) antes de cada petición mutante y tras login/logout (`frontend/src/api/client.ts`).
-- Contraseñas con `PasswordEncoder` adaptativo (`DelegatingPasswordEncoder`, bcrypt).
-- Anónimo → 401; autenticado sin permiso → 403.
-- Cuentas sintéticas: `sol.ana`, `sol.beto` (SOLICITANTE), `lab.carla` (LABORATORISTA). Contraseña tomada de `DEMO_PASSWORD`. No hay registro público.
+- **Sesión server-side**: cookie `JSESSIONID` (`HttpOnly`, `SameSite=Lax`). React no guarda contraseñas ni tokens en `localStorage`.
+- **Login**: `POST /api/auth/login` (formulario `username`, `password`) → `{ username, role }`. **Logout**: `POST /api/auth/logout` → 204 e invalida la sesión. Sesión actual: `GET /api/auth/me`.
+- **CSRF activo** (no se desactiva): toda petición que cambia estado, incluidos login y logout, exige el token. Se obtiene con `GET /api/auth/csrf` → `{ headerName, token }` y se envía en esa cabecera. El token cambia tras login y logout; el cliente (`frontend/src/api/client.ts`) pide uno nuevo antes de cada mutación.
+- **Contraseñas**: `PasswordEncoder` adaptativo (`DelegatingPasswordEncoder`, bcrypt con prefijo `{bcrypt}`).
+- **Respuestas**: anónimo → 401 `UNAUTHENTICATED`; perfil sin permiso → 403 `FORBIDDEN`; token CSRF ausente/inválido → 403 `CSRF_INVALID`. Rutas `/api` no declaradas se niegan.
+- **Propiedad**: el usuario de cada acción se toma de la sesión (`Actor`), nunca de un `userId` enviado por el cliente.
+- **Cuentas sintéticas**: `sol.ana`, `sol.beto` (SOLICITANTE) y `lab.carla` (LABORATORISTA) se crean al arrancar si existe la variable `DEMO_PASSWORD` (mínimo 8 caracteres), guardadas con hash. Sin esa variable no se crea ninguna. No hay registro público.
+
+| Acción | SOLICITANTE | LABORATORISTA |
+|---|---|---|
+| Consultar catálogo y disponibilidad | Sí | Sí |
+| Administrar catálogo | No (403) | Sí |
+| Crear solicitud | Sí | No (403) |
+| Ver solicitudes | Solo propias | Todas |
+| Cancelar | Solo propias | No (403) |
+| Aprobar / rechazar / entregar / devolver | No (403) | Sí |
 
 ## Datos
 
