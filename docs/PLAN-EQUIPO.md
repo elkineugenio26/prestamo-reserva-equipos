@@ -33,7 +33,7 @@ Documento de trabajo interno. Fuente de verdad del alcance: [`requisitos-proyect
    - El "ahora" se recibe como parámetro (`Instant now`) → determinista.
 2. **Puertos**: `ports/in` (casos de uso) y `ports/out` (`UnitRepository`, `LoanRequestRepository`, `UserAccountRepository`, `ClockPort`).
 3. **Casos de uso** en `application`: crear/editar/desactivar unidad, consultar disponibilidad, crear solicitud, aprobar, rechazar, cancelar, entregar, devolver, listar/buscar con filtros. La propiedad se valida aquí (el solicitante solo ve/cancela lo suyo).
-4. **Seguridad** (`SecurityConfig`): sesión server-side, CSRF con `CookieCsrfTokenRepository`/endpoint `GET /api/auth/csrf`, login/logout JSON, entry point 401 y access denied 403, `PasswordEncoder` (`DelegatingPasswordEncoder` / bcrypt), cuentas sintéticas sembradas al arrancar con contraseña tomada de variable de entorno.
+4. **Seguridad** (`SecurityConfig`): sesión server-side, CSRF en sesión con endpoint `GET /api/auth/csrf`, login (formulario) y logout con respuestas JSON, entry point 401 y access denied 403, `PasswordEncoder` (`DelegatingPasswordEncoder` / bcrypt), cuentas sintéticas sembradas al arrancar con contraseña tomada de variable de entorno.
 5. **Pruebas**:
    - Unitarias del core: JUnit puro, sin mocks (traslapes, contiguos, transiciones, vencimiento).
    - Casos de uso: repositorios en memoria (`InMemory...Repository`) en `src/test`.
@@ -85,7 +85,7 @@ MAITE: frontend (usa contrato de API, sección 4) ── se conecta al final con
 - [ ] FR-08 Bloqueo por préstamo vencido no devuelto, con reloj inyectable (ELKIN)
 - [ ] FR-09 Historial de cambios con marcas de tiempo (ELKIN modelo / ANDY tabla)
 - [ ] FR-10 `GET /api/health` con chequeo de DB (ANDY) — *esqueleto ya creado*
-- [ ] FR-11 Login/logout, cuentas sintéticas, `PasswordEncoder`, sin registro público (ELKIN)
+- [x] FR-11 Login/logout, cuentas sintéticas, `PasswordEncoder`, sin registro público (ELKIN)
 - [ ] FR-12 401 anónimo / 403 sin permiso / propiedad (ELKIN + ANDY)
 
 ### No funcionales
@@ -93,10 +93,10 @@ MAITE: frontend (usa contrato de API, sección 4) ── se conecta al final con
 - [x] NFR-02 React + TS + lockfile — *esqueleto*
 - [ ] NFR-03 PostgreSQL documentado (docker-compose ya creado; esquema: ANDY)
 - [ ] NFR-04 Hexagonal: dominio sin Spring/JPA/HTTP (ELKIN vigila; opcional ArchUnit)
-- [ ] NFR-05 Functional Core sin reloj/red/DB (ELKIN)
+- [x] NFR-05 Functional Core sin reloj/red/DB (ELKIN)
 - [ ] NFR-06 Errores explícitos 400/404/409 (ANDY)
 - [ ] NFR-07 Persistencia + consistencia transaccional (ANDY)
-- [ ] NFR-08 Tests core puros + casos de uso con fakes (ELKIN)
+- [x] NFR-08 Tests core puros + casos de uso con fakes (ELKIN)
 - [ ] NFR-09 Tests de adaptadores con PostgreSQL aislado (ANDY)
 - [ ] NFR-10 Tests web + smoke (ANDY)
 - [ ] NFR-11 README completo (MAITE)
@@ -104,7 +104,7 @@ MAITE: frontend (usa contrato de API, sección 4) ── se conecta al final con
 - [ ] NFR-13 Nota de uso responsable de IA (MAITE)
 - [ ] NFR-14 Sesión server-side + CSRF + React renueva token (ELKIN backend / MAITE frontend)
 - [ ] NFR-15 README de seguridad: cuentas, perfiles, CSRF, 401/403 (ELKIN redacta, MAITE integra)
-- [ ] NFR-16 Tests de seguridad integrados (ELKIN)
+- [x] NFR-16 Tests de seguridad integrados (ELKIN) — falta la parte con PostgreSQL real en el smoke
 
 ### Criterios de aceptación (revisar antes de entregar)
 - [ ] 1. README permite levantar todo sin servicios externos
@@ -127,9 +127,9 @@ Base: `/api`. JSON. Fechas en ISO-8601 (`2026-03-01T10:00:00Z`). Errores: `{ "co
 | Método y ruta | Perfil | Descripción |
 |---|---|---|
 | `GET /api/health` | público | `{ "status": "UP", "db": "UP" }` |
-| `GET /api/auth/csrf` | público | `{ "headerName": "X-XSRF-TOKEN", "token": "..." }` |
-| `POST /api/auth/login` | público (con CSRF) | body `{ username, password }` → `{ username, role }`; 401 si falla |
-| `POST /api/auth/logout` | autenticado | 204 |
+| `GET /api/auth/csrf` | público | `{ "headerName": "X-CSRF-TOKEN", "token": "..." }` (usar siempre `headerName` de la respuesta) |
+| `POST /api/auth/login` | público (con CSRF) | `application/x-www-form-urlencoded`: `username`, `password` → `{ username, role }`; 401 `BAD_CREDENTIALS` si falla |
+| `POST /api/auth/logout` | autenticado (con CSRF) | 204; invalida la sesión |
 | `GET /api/auth/me` | autenticado | `{ username, role }`; 401 si anónimo |
 | `GET /api/units` | ambos | lista de unidades |
 | `GET /api/units/{id}` | ambos | detalle |
@@ -148,7 +148,7 @@ Base: `/api`. JSON. Fechas en ISO-8601 (`2026-03-01T10:00:00Z`). Errores: `{ "co
 | `POST /api/requests/{id}/deliver` | LAB | |
 | `POST /api/requests/{id}/return` | LAB | |
 
-Códigos: `400` validación, `401` anónimo, `403` perfil/CSRF, `404` no existe, `409` traslape / transición inválida / solicitante bloqueado / unidad fuera de servicio.
+Códigos: `400` validación, `401` anónimo (`UNAUTHENTICATED`), `403` perfil (`FORBIDDEN`) o CSRF (`CSRF_INVALID`), `404` no existe, `409` traslape / transición inválida / solicitante bloqueado / unidad fuera de servicio.
 
 ## 5. Notas de integración (de ELKIN para ANDY y MAITE)
 
@@ -161,6 +161,8 @@ Ya están en `main` tras el PR `elkin/domain-core`:
 - **Concurrencia (recomendado, ANDY):** dos aprobaciones simultáneas podrían colarse. En PostgreSQL se puede blindar con una restricción de exclusión:
   `EXCLUDE USING gist (unit_id WITH =, tstzrange(start_at, end_at, '[)') WITH &&) WHERE (status IN ('APROBADA','ENTREGADA'))` (requiere `CREATE EXTENSION btree_gist`).
 - **Fakes reutilizables:** `src/test/.../application/fakes` (`InMemory*Repository`, `MutableClock`). Para el smoke conviene sustituir el bean `Clock` por uno controlable.
+- **Seguridad (ANDY):** en los controladores declara un parámetro `Actor actor` y se rellena solo desde la sesión (`ActorArgumentResolver`). Las reglas por ruta ya están en `SecurityConfig`; si agregas rutas nuevas, agrégalas ahí (lo no listado bajo `/api` se niega). Falta el adaptador JPA de `UserAccountRepository` (tabla `app_user`: `id`, `username` único, `password_hash`, `role`).
+- **Login en React (MAITE):** usa `login()`/`logout()` de `src/api/auth.ts`; el cliente ya pide token CSRF nuevo antes de cada mutación.
 - **Estados para la UI (MAITE):** los nombres exactos están en `RequestStatus` y `OperationalStatus` (coinciden con `frontend/src/api/types.ts`).
 
 ## 6. Cuentas sintéticas (demo)
