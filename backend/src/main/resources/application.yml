@@ -1,0 +1,28 @@
+spring:
+  application:
+    name: lab-equipment-loans
+  datasource:
+    # Valores de desarrollo local (docker-compose). NO son secretos reales.
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/labloans}
+    username: ${DB_USER:labloans}
+    password: ${DB_PASSWORD:labloans_dev}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate   # el esquema lo gestiona Flyway
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+server:
+  port: 8080
+  servlet:
+    session:
+      cookie:
+        http-only: true
+        same-site: lax
+
+app:
+  demo:
+    # Contraseña de las cuentas sintéticas; se hashea al arrancar. Definir DEMO_PASSWORD en el entorno.
+    password: ${DEMO_PASSWORD:}

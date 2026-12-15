@@ -1,0 +1,21 @@
+# PostgreSQL para desarrollo local. Credenciales de ejemplo, NO secretos reales.
+# Las pruebas de integración NO usan esta base: levantan su propio PostgreSQL con Testcontainers.
+services:
+  postgres:
+    image: postgres:17
+    container_name: labloans-postgres
+    environment:
+      POSTGRES_DB: labloans
+      POSTGRES_USER: labloans
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-labloans_dev}
+    ports:
+      - "5432:5432"
+    volumes:
+      - labloans-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U labloans -d labloans"]
+      interval: 5s
+      retries: 10
+
+volumes:
+  labloans-data:
